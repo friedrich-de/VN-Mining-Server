@@ -17,7 +17,7 @@ import type { PretendGame } from '../support/game';
 import { tapCharacter } from '../support/lines';
 import { probePicture, probeSound, type SampleMedia } from '../support/media';
 import { jpodOf, setWordAudio, startAudioSource } from '../support/wordAudio';
-import { yomitanZip } from '../support/yomitanZip';
+import { type TestDictionary, yomitanIndex, yomitanZip } from '../support/yomitanZip';
 
 const popup = (page: Page) => page.getByTestId('word-popup');
 const line = (page: Page, id: number) => page.locator(`.line[data-line="${id}"]`);
@@ -402,6 +402,57 @@ test.describe('the dictionaries in the settings', () => {
     await expect(page.getByTestId('dictionary-message')).toContainText(
       'The address could not be reached:',
     );
+  });
+
+  test('are updated with one tap, and by the server itself unless that is turned off', async ({
+    openPage,
+    api,
+  }) => {
+    const files: Record<string, Buffer> = {};
+    const publisher = await serveFiles(files);
+    const words = (revision: string): TestDictionary => ({
+      ...wordsDictionary('Kept Words'),
+      revision,
+      updates: { indexUrl: `${publisher.url}/w.json`, downloadUrl: `${publisher.url}/w.zip` },
+    });
+    try {
+      await uploadDictionary(api, wordsDictionary());
+      const page = await openPage();
+      await page.getByTestId('open-settings').click();
+      const section = page.getByTestId('dictionaries');
+      await expect(section.getByTestId('dictionary-E2E Words')).toBeVisible();
+      await expect(section.getByTestId('dictionary-updates')).toHaveCount(0);
+
+      await page.getByTestId('dictionary-file').setInputFiles({
+        name: 'kept.zip',
+        mimeType: 'application/zip',
+        buffer: yomitanZip(words('1.0')),
+      });
+      await expect(page.getByTestId('dictionary-message')).toHaveText('Kept Words is ready.');
+      await expect(section.getByTestId('not-updatable')).toContainText(': E2E Words.');
+
+      files['/w.json'] = yomitanIndex(words('1.1'));
+      files['/w.zip'] = yomitanZip(words('1.1'));
+      await page.getByTestId('update-dictionaries').click();
+      await expect(page.getByTestId('dictionary-message')).toHaveText('Kept Words is updated.');
+      await expect(section.getByTestId('dictionary-Kept Words')).toContainText('revision 1.1');
+      await expect(page.getByTestId('updates-looked')).toContainText('Last looked:');
+
+      await page.getByTestId('update-dictionaries').click();
+      await expect(page.getByTestId('dictionary-message')).toHaveText(
+        'All dictionaries are up to date.',
+      );
+
+      await page.getByTestId('automatic-updates').uncheck();
+      await page.reload();
+      await page.getByTestId('open-settings').click();
+      await expect(page.getByTestId('automatic-updates')).not.toBeChecked();
+      await page.getByTestId('automatic-updates').check();
+      await expect(page.getByTestId('automatic-updates')).toBeEnabled();
+      await expect(page.getByTestId('automatic-updates')).toBeChecked();
+    } finally {
+      await publisher.stop();
+    }
   });
 
   test('take several files picked at once, and say how each of them ended', async ({
