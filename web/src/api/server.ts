@@ -79,6 +79,10 @@ export interface ServerApi {
   uploadDictionary(file: Blob, name: string, signal?: AbortSignal): Promise<DictionariesView>;
   /** The server downloads a dictionary's zip and imports it. */
   downloadDictionary(url: string): Promise<DictionariesView>;
+  /** The server looks for newer revisions, and imports those there are. */
+  updateDictionaries(): Promise<DictionariesView>;
+  /** Has the server do so by itself once a day, or no longer. */
+  setDictionaryUpdates(automatic: boolean): Promise<DictionariesView>;
   stopDictionaryImport(): Promise<DictionariesView>;
   /** Every dictionary's id once, the first first. */
   arrangeDictionaries(order: string[], disabled: string[]): Promise<DictionariesView>;
@@ -219,6 +223,11 @@ export function createServerApi(fetchFn: Fetch, base: string): ServerApi {
 
     downloadDictionary: (url) =>
       sendJson<DictionariesView>('POST', dictionaries('/Download'), { Url: url }),
+
+    updateDictionaries: () => sendJson<DictionariesView>('POST', dictionaries('/Updates')),
+
+    setDictionaryUpdates: (automatic) =>
+      sendJson<DictionariesView>('PUT', dictionaries('/Updates'), { Automatic: automatic }),
 
     stopDictionaryImport: () => sendJson<DictionariesView>('DELETE', dictionaries('/Import')),
 

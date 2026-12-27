@@ -9,7 +9,14 @@ import { term, type TestDictionary, yomitanZip } from './yomitanZip';
 
 /** The server's list of dictionaries, as the API gives it. */
 export interface DictionaryList {
-  Dictionaries: { Id: string; Title: string; Enabled: boolean; Terms: number }[];
+  Dictionaries: {
+    Id: string;
+    Title: string;
+    Revision: string;
+    Enabled: boolean;
+    Updatable: boolean;
+    Terms: number;
+  }[];
   Import: {
     State: string;
     Source?: string;
@@ -18,6 +25,12 @@ export interface DictionaryList {
     Error?: string;
     Waiting: number;
     Finished: { Number: number; Source: string; Title?: string; Error?: string }[];
+  };
+  Updates: {
+    Automatic: boolean;
+    Looking: boolean;
+    Looked?: string;
+    Problems: { Title: string; Error: string }[];
   };
   MayManage: boolean;
 }
@@ -153,7 +166,7 @@ export async function importEnded(api: APIRequestContext): Promise<DictionaryLis
     .poll(
       async () => {
         list = await listDictionaries(api);
-        return list.Import.State;
+        return list.Updates.Looking ? 'looking' : list.Import.State;
       },
       { timeout: 30_000 },
     )

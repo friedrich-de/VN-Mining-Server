@@ -84,15 +84,23 @@ internal static class ServerHost
             provider.GetRequiredService<ILogger<UserSettingsStore>>()));
         services.AddSingleton(provider => new AnkiClient(AnkiClient.CreateHandler(), provider.GetRequiredService<ILogger<AnkiClient>>()));
         services.AddSingleton(provider => new AnkiGate(provider.GetRequiredService<UserSettingsStore>()));
-        services.AddSingleton(provider => new DictionaryServices(
-            new DictionaryLibrary(Path.Combine(data, "dictionaries"), provider.GetRequiredService<ILogger<DictionaryLibrary>>()),
-            new DictionaryDownloader(DictionaryDownloader.CreateHandler()),
-            Path.Combine(scratch, "dictionaries"),
-            new WordAudioSource(
-                WordAudioSource.CreateHandler(),
-                provider.GetRequiredService<ISharedSettings>(),
-                provider.GetRequiredService<UserSettingsStore>().Keys,
-                provider.GetRequiredService<ILogger<WordAudioSource>>())));
+        services.AddSingleton(provider =>
+        {
+            var library = new DictionaryLibrary(Path.Combine(data, "dictionaries"), provider.GetRequiredService<ILogger<DictionaryLibrary>>());
+            var downloads = new DictionaryDownloader(DictionaryDownloader.CreateHandler());
+            var zips = Path.Combine(scratch, "dictionaries");
+            return new DictionaryServices(
+                library,
+                downloads,
+                zips,
+                new DictionaryUpdates(library, downloads, zips, clock, provider.GetRequiredService<ILogger<DictionaryUpdates>>()),
+                new WordAudioSource(
+                    WordAudioSource.CreateHandler(),
+                    provider.GetRequiredService<ISharedSettings>(),
+                    provider.GetRequiredService<UserSettingsStore>().Keys,
+                    provider.GetRequiredService<ILogger<WordAudioSource>>()));
+        });
+        services.AddHostedService(provider => provider.GetRequiredService<DictionaryServices>().Updates);
         services.AddSingleton(provider => new AppServices(
             new PageFiles(new EmbeddedPageFiles(typeof(ServerHost).Assembly)),
             provider.GetRequiredService<ICallerResolver>(),
